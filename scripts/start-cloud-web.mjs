@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const webDir = resolve(root, "web");
 const require = createRequire(resolve(webDir, "package.json"));
-const { createServer, loadEnv } = await import(require.resolve("vite"));
+const { createServer, loadEnv } = await import(pathToFileURL(require.resolve("vite")).href);
 const configured = process.argv[2] || process.env.VITE_API_PROXY_TARGET || loadEnv("development", webDir, "VITE_").VITE_API_PROXY_TARGET;
 if (!configured) throw new Error("请传入云端 HTTPS 地址，或在 web/.env.local 中设置 VITE_API_PROXY_TARGET。");
 const endpoint = new URL(configured);
