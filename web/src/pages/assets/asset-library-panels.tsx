@@ -4,7 +4,6 @@ import { Button, Drawer, Tag } from "antd";
 import { Box, CheckCheck, Clapperboard, Copy, Download, FileText, FileUp, Link2, Maximize2, Mic, Plus, RotateCcw, ShieldCheck, Trash2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AudioPlayButton, CharacterAssetCover } from "@/components/assets/asset-rich-cover";
-import { CachedResourceImage } from "@/components/cached-resource-image";
 import { StatusBadge } from "@/components/ui/base/badges";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { currentLocale } from "@/i18n";
@@ -16,11 +15,13 @@ import { assetCategoryLabel } from "@/lib/asset-category";
 import { formatBytes } from "@/lib/image-utils";
 import { audioAverageBitrateKbps, formatAudioSampleRate, imageResolutionTierLabel, isLosslessAudioMimeType, mediaAspectRatioLabel, mediaFormatLabel, RECOMMENDED_MIN_AUDIO_SAMPLE_RATE, videoResolutionTierLabel } from "@/lib/media-spec";
 import { useAudioSampleRate } from "@/hooks/use-audio-sample-rate";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { resourceStorageLabel, resourceStorageLocation, resourceStorageTitle } from "@/lib/canvas/resource-storage-status";
 import { type LibraryAsset, assetKindIcons } from "./asset-library-format";
 import { isKnownAssetKind } from "./asset-library-cards";
 import { assetDownloadLabel, assetKindLabel, assetProjectLabel, assetSizeLabel, formatAssetClock, formatAssetDateTime } from "./asset-library-format";
+import "@/styles/asset-image-zoom.css";
+import { AssetOriginalImage } from "./asset-original-image";
 
 export function AssetsBatchBar({
     count,
@@ -463,6 +464,9 @@ export function AssetImageZoom({ asset }: { asset: LibraryAsset & { kind: "image
         setScale(1);
         setOffset({ x: 0, y: 0 });
     };
+    useEffect(() => {
+        reset();
+    }, [asset.id, asset.data.storageKey]);
     return (
         <div
             className="asset-zoom-viewer"
@@ -487,15 +491,7 @@ export function AssetImageZoom({ asset }: { asset: LibraryAsset & { kind: "image
                 dragRef.current = null;
             }}
         >
-            <CachedResourceImage
-                storageKey={asset.data.storageKey}
-                src={asset.data.dataUrl || asset.coverUrl}
-                alt={asset.title}
-                eager
-                decoding="async"
-                className="asset-archive-preview-media asset-zoom-image"
-                style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}
-            />
+            <AssetOriginalImage key={asset.id} storageKey={asset.data.storageKey} src={asset.data.dataUrl || asset.coverUrl} alt={asset.title} style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }} />
             <div className="asset-zoom-controls" data-canvas-no-zoom>
                 <button type="button" title="缩小" aria-label="缩小" onClick={() => setScale((value) => Math.max(0.25, value / 1.25))}>
                     <ZoomOut className="size-4" />

@@ -17,7 +17,7 @@ test.each(["/api/resources/detail-image/file", "https://old.example/expired-orig
         data: { dataUrl, storageKey: "resource:detail-image", width: 1024, height: 1024, bytes: 100, mimeType: "image/png" },
     };
     const html = renderToStaticMarkup(<AssetImageZoom asset={image} />);
-    expect(html).toContain("cached-resource-image-shell");
+    expect(html).toContain("asset-original-image");
     expect(html).not.toContain("https://old.example/");
     expect(html).not.toContain(dataUrl);
     expect(html).toContain('aria-label="放大"');

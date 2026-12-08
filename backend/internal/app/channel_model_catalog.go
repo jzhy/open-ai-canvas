@@ -172,9 +172,9 @@ func (s *Service) FetchChannelModelCatalog(ctx context.Context, actor *model.Use
 		if err != nil {
 			return nil, channelModelsUpstreamError(err)
 		}
-		payload = channelModelsPayload{}
-		if err := json.Unmarshal(data, &payload); err != nil {
-			return nil, WrapAppError(http.StatusBadGateway, "模型服务返回的不是有效 JSON", err)
+		payload, err = decodeChannelModelCatalog(data, target, apiFormat)
+		if err != nil {
+			return nil, err
 		}
 		if payload.Error != nil && strings.TrimSpace(payload.Error.Message) != "" {
 			return nil, NewAppError(http.StatusBadGateway, "模型服务返回失败，请检查渠道配置")

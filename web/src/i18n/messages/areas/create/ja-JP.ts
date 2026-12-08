@@ -177,6 +177,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         videoGeneration: "動画生成",
     },
     page: {
+        loadEarlierMessages: "以前のメッセージを読み込む（残り {{count}} 件）",
         taskSyncFailed: "タスクの状態を同期できません。しばらくしてから更新してください",
         taskStillRunning: "生成中です。完了すると自動的に表示されます",
         resultNotLoaded: "作品は生成されましたが、読み込めません。しばらくしてから再試行してください",

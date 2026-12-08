@@ -175,6 +175,7 @@ export const zhCN = {
         videoGeneration: "视频生成",
     },
     page: {
+        loadEarlierMessages: "加载更早的消息（还有 {{count}} 条）",
         taskSyncFailed: "任务状态暂时无法同步，请稍后刷新",
         taskStillRunning: "任务仍在生成，完成后会自动显示",
         resultNotLoaded: "作品已生成，但暂时无法载入，请稍后再试",

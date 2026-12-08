@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
+import type { ResourceAccessVariant } from "@/services/api/resources";
 import type { Asset } from "@/stores/use-asset-store";
 
 type AssetMediaPreviewProps = {
@@ -13,9 +14,10 @@ type AssetMediaPreviewProps = {
     /** 图片或视频首帧可以显示时调用，供卡片结束加载骨架。 */
     onLoad?: () => void;
     onError?: () => void;
+    variant?: ResourceAccessVariant;
 };
 
-export function AssetMediaPreview({ asset, alt, className = "", fallback = null, loadingFallback = fallback, onLoad, onError }: AssetMediaPreviewProps) {
+export function AssetMediaPreview({ asset, alt, className = "", fallback = null, loadingFallback = fallback, onLoad, onError, variant = "thumbnail" }: AssetMediaPreviewProps) {
     if (!asset) return fallback;
 
     if (asset.kind === "video" && asset.data.url) {
@@ -45,5 +47,20 @@ export function AssetMediaPreview({ asset, alt, className = "", fallback = null,
     const storageKey = asset.kind === "image" ? asset.data.storageKey : undefined;
     const imageUrl = asset.coverUrl || (asset.kind === "image" ? asset.data.dataUrl : "");
     if (!imageUrl && !storageKey) return fallback;
-    return <CachedResourceImage storageKey={storageKey} src={imageUrl} alt={alt} loading="lazy" decoding="async" className={className} fallback={fallback} loadingFallback={loadingFallback} onLoad={onLoad} onError={onError} />;
+    return (
+        <CachedResourceImage
+            storageKey={storageKey}
+            src={imageUrl}
+            variant={variant}
+            alt={alt}
+            loading="lazy"
+            decoding="async"
+            className={className}
+            fallback={fallback}
+            loadingFallback={loadingFallback}
+            onLoad={onLoad}
+            onError={onError}
+            onLoadFailure={onError}
+        />
+    );
 }

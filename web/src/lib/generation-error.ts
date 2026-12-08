@@ -90,6 +90,8 @@ export function generationErrorMessage(error: unknown) {
     if (isContentModerationError(displayMessage)) return contentModerationMessage(displayMessage);
     const resourceStorageMessage = resourceStorageFailureMessage(raw) || resourceStorageFailureMessage(displayMessage);
     if (resourceStorageMessage) return resourceStorageMessage;
+    const referenceUploadMessage = referenceUploadFailureMessage(error, displayMessage);
+    if (referenceUploadMessage) return referenceUploadMessage;
     if (isNetworkFailure(displayMessage)) return NETWORK_ERROR_MESSAGE;
     if (!providerMessage && !keepsProviderDetail(displayMessage)) {
         if (hasHttpStatus(raw, 429)) return "服务当前繁忙，请稍后重试。";
@@ -251,8 +253,26 @@ function containsInfrastructureDetails(value: string) {
 function resourceStorageFailureMessage(value: string) {
     if (!value) return "";
     if (/\bUserDisable\b/i.test(value)) return "对象存储账号已停用，请检查或更换对象存储配置。";
-    if (/(?:参考(?:图片|媒体)上传失败|OSS 上传失败|对象存储|腾讯云 COS|七牛云|火山引擎 TOS)/i.test(value)) {
+    if (/(?:OSS 上传失败|对象存储|腾讯云 COS|七牛云|火山引擎 TOS)/i.test(value)) {
         return "参考素材上传到对象存储失败，请检查对象存储配置后重试。";
     }
     return "";
+}
+
+function referenceUploadFailureMessage(error: unknown, value: string) {
+    if (!/参考(?:图片|媒体)上传失败/.test(value)) return "";
+    const status = errorHTTPStatus(error);
+    if (status === 401 || hasHttpStatus(value, 401)) return "参考素材上传失败，登录已失效，请重新登录后重试。";
+    if (status === 403 || hasHttpStatus(value, 403)) return "参考素材上传失败，当前账号没有上传权限。";
+    if (status === 413 || /文件过大|body too large|MaxBytes/i.test(value)) return "参考素材文件过大，请缩小文件后重新上传。";
+    if (/timeout|超时/i.test(value)) return "参考素材上传超时，请检查网络后重试。";
+    if (isNetworkFailure(value)) return "参考素材上传失败，网络连接异常，请检查网络后重试。";
+    return "参考素材上传失败，请重试；若持续失败，请重新上传参考素材。";
+}
+
+function errorHTTPStatus(error: unknown): number | undefined {
+    if (!error || typeof error !== "object") return undefined;
+    const record = error as { status?: unknown; cause?: unknown };
+    if (typeof record.status === "number") return record.status;
+    return record.cause && record.cause !== error ? errorHTTPStatus(record.cause) : undefined;
 }

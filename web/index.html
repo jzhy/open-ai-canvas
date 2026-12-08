@@ -139,7 +139,7 @@
                 function updateMessage() {
                     const offline = navigator.onLine === false;
                     message.textContent = offline ? "网络连接中断，请检查连接。" : failed ? "启动资源加载失败，请重试。" : slow ? "加载较慢，仍在继续…" : "正在打开创作空间";
-                    retry.hidden = !offline && !failed;
+                    retry.hidden = !offline && !failed && !slow;
                 }
 
                 async function showFailure(status) {
@@ -188,7 +188,7 @@
                 const bootTimer = setTimeout(() => {
                     slow = true;
                     updateMessage();
-                }, 20000);
+                }, 8000);
                 const bootObserver = new MutationObserver(() => {
                     if (!bootRoot.childNodes.length) return;
                     clearTimeout(bootTimer);

@@ -238,7 +238,7 @@ export function CreationUserMessage({ item, shotNumber, onEditUserMessage }: { i
                                 {kind === "video" ? (
                                     <CreationSignedVideo storageKey={attachment.storageKey} src={attachment.url || ""} poster={url !== attachment.url ? url : undefined} muted playsInline preload="metadata" />
                                 ) : kind === "image" ? (
-                                    <CachedResourceImage storageKey={attachment.storageKey} src={imageUrl} alt={attachment.name || "附件"} width={44} height={44} loading="lazy" decoding="async" />
+                                    <CachedResourceImage storageKey={attachment.storageKey} src={imageUrl} variant="thumbnail" alt={attachment.name || "附件"} width={44} height={44} loading="lazy" decoding="async" />
                                 ) : kind === "audio" ? (
                                     <Music2 />
                                 ) : (
@@ -455,9 +455,13 @@ export function MediaResult({
                             aria-label={mediaStates[key] === "error" ? "图片加载失败，点击重新加载" : mediaStates[key] === "loaded" ? "预览生成图片" : "图片加载中"}
                             aria-busy={mediaStates[key] === "loaded" || mediaStates[key] === "error" ? undefined : true}
                         >
-                            <img
+                            <CachedResourceImage
                                 key={`${key}:${mediaAttempts[key] || 0}`}
+                                storageKey={resourceIdFromStorageKey(key) ? key : undefined}
                                 src={url}
+                                variant="thumbnail"
+                                refreshAccess={Boolean(mediaAttempts[key])}
+                                eager
                                 alt="生成结果"
                                 draggable={mediaStates[key] === "loaded"}
                                 onDragStart={(event) => {
@@ -475,6 +479,7 @@ export function MediaResult({
                                     markResultMedia(key, "loaded");
                                 }}
                                 onError={() => markResultMedia(key, "error")}
+                                onLoadFailure={() => markResultMedia(key, "error")}
                             />
                             {mediaStates[key] === "error" ? <CreationResultMediaError label="图片加载失败，点击重试" /> : null}
                             <span>
@@ -735,7 +740,7 @@ export function CreationMessageReferences({ references }: { references: Creation
                         {imageUrl && reference.kind === "video" ? (
                             <CreationSignedVideo storageKey={reference.storageKey} src={imageUrl} muted playsInline preload="metadata" aria-label={displayLabel} />
                         ) : imageUrl && reference.kind === "image" ? (
-                            <CachedResourceImage storageKey={reference.storageKey} src={imageUrl} alt="" loading="lazy" decoding="async" />
+                            <CachedResourceImage storageKey={reference.storageKey} src={imageUrl} variant="original" alt="" loading="lazy" decoding="async" />
                         ) : (
                             <Icon />
                         )}

@@ -381,7 +381,7 @@ async function prepareBackendMediaReference(media: ReferenceVideo | ReferenceAud
         const resource = await uploadResourceFile(blob, kind, { fileName: media.name, width: "width" in media ? media.width : undefined, height: "height" in media ? media.height : undefined, durationMs: media.durationMs });
         return backendMediaReference(media, { storageKey: resourceStorageKey(resource.id), type: resource.mimeType || media.type || blob.type });
     } catch (error) {
-        throw new Error(error instanceof Error ? `参考媒体上传失败：${error.message}` : "参考媒体上传失败");
+        throw new Error(error instanceof Error ? `参考媒体上传失败：${error.message}` : "参考媒体上传失败", { cause: error });
     }
 }
 
@@ -396,7 +396,7 @@ async function prepareBackendImageReference(image: ReferenceImage, preferArkAsse
         const resource = await uploadResourceFile(blob, "image", { fileName: image.name });
         return backendImageReference(image, { storageKey: resourceStorageKey(resource.id), type: resource.mimeType || image.type || blob.type });
     } catch (error) {
-        throw new Error(error instanceof Error ? `参考图片上传失败：${error.message}` : "参考图片上传失败");
+        throw new Error(error instanceof Error ? `参考图片上传失败：${error.message}` : "参考图片上传失败", { cause: error });
     }
 }
 

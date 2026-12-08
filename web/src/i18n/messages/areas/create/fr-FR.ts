@@ -178,6 +178,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         videoGeneration: "Génération de vidéo",
     },
     page: {
+        loadEarlierMessages: "Charger les messages précédents ({{count}} restants)",
         taskSyncFailed: "Impossible de synchroniser l'état de la tâche pour le moment. Actualisez plus tard.",
         taskStillRunning: "Génération en cours. Le résultat s'affichera une fois terminé.",
         resultNotLoaded: "Le résultat a été généré mais ne peut pas être chargé pour le moment. Réessayez plus tard.",

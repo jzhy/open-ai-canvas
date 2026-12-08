@@ -20,7 +20,7 @@ import { AssetRenameModal } from "./asset-rename-modal";
 import { assetGridCardMinWidth, type AssetGridDensity, assetGridDensityOptions, parseAssetGridDensity } from "./asset-grid-density";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Form, Popconfirm, Button, Checkbox, Dropdown, Input, Modal, Space, Tag, Typography, Progress } from "antd";
+import { App, Form, Popconfirm, Button, Checkbox, Dropdown, Input, Modal, Space, Tag, Typography, Progress, Spin } from "antd";
 import { createOfficialAssetRecommendation } from "@/services/api/official-asset-recommendations";
 import { ensureAssetAvailableForRecommendation } from "@/services/user-data-sync";
 import { useNavigate } from "react-router";
@@ -236,15 +236,13 @@ export default function AssetsPage() {
         const start = (page - 1) * pageSize;
         return filteredAssets.slice(start, start + pageSize);
     }, [filteredAssets, page, pageSize]);
-    // 远端成功且本页有可展示素材时用远端。真正的空结果保持空页。
-    // 仅在「远端空、本地仍有筛选结果」或「远端总数>0 但本页全是被排除的 entity」时回退本地。
+    // Logged-in libraries use the server page. A local cache can still contain
+    // deleted resources; mounting it before the response triggers obsolete images.
     const remotePageAssets = useMemo(() => assetPageQuery.data?.assets || [], [assetPageQuery.data?.assets]);
     const remoteTotal = assetPageQuery.data?.total ?? 0;
     const remoteReady = assetPageQuery.isSuccess && assetPageQuery.data !== undefined;
-    const preferLocalUnsynced = remoteReady && remoteTotal === 0 && localVisibleAssets.length > 0;
-    const remoteEntityOnlyPage = remoteReady && remotePageAssets.length === 0 && remoteTotal > 0;
-    const useRemotePage = remoteReady && !preferLocalUnsynced && !remoteEntityOnlyPage && (remotePageAssets.length > 0 || remoteTotal === 0);
-    const visibleAssets = useMemo(() => (useRemotePage ? remotePageAssets : localVisibleAssets), [useRemotePage, remotePageAssets, localVisibleAssets]);
+    const useRemotePage = Boolean(userId);
+    const visibleAssets = useMemo(() => (useRemotePage ? (remoteReady ? remotePageAssets : []) : localVisibleAssets), [useRemotePage, remoteReady, remotePageAssets, localVisibleAssets]);
     const visibleAssetIds = useMemo(() => visibleAssets.map((asset) => asset.id), [visibleAssets]);
     const allFilteredSelected = visibleAssetIds.length > 0 && visibleAssetIds.every((id) => selectedIds.includes(id));
     const selectionMode = selecting || selectedIds.length > 0;
@@ -450,6 +448,7 @@ export default function AssetsPage() {
         await flushAssetStorePersistence();
         try {
             await saveRemoteUserDataNow([]);
+            if (!editingAsset) setPage(1);
             await invalidateAssetLibrary();
             message.success(editingAsset ? t("library.assets.updated") : t("library.assets.saved"));
         } catch (error) {
@@ -969,7 +968,15 @@ export default function AssetsPage() {
                                     onDelete={() => setBatchDeleteOpen(true)}
                                 />
                             ) : null}
-                            {validAssets.length === 0 && totalAssets === 0 ? (
+                            {userId && !remoteReady ? (
+                                assetPageQuery.isError ? (
+                                    <WorkspaceState icon="assets" compact title="素材列表加载失败" description="请检查网络连接后重试。" action={<Button onClick={() => void assetPageQuery.refetch()}>重新加载</Button>} />
+                                ) : (
+                                    <div className="grid min-h-48 place-items-center" role="status" aria-label="正在加载素材">
+                                        <Spin />
+                                    </div>
+                                )
+                            ) : totalAssets === 0 ? (
                                 viewMode === "trash" ? (
                                     <WorkspaceState icon="assets" compact title={t("library.picker.recycleBinEmpty")} description={t("library.assets.trash.emptyDescription")} />
                                 ) : (
@@ -1248,6 +1255,7 @@ export default function AssetsPage() {
                 onClose={() => setBatchUploadOpen(false)}
                 onComplete={async () => {
                     setBatchUploadOpen(false);
+                    setPage(1);
                     await invalidateAssetLibrary();
                 }}
             />

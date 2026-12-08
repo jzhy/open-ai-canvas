@@ -80,7 +80,6 @@ import {
     conversationTimestamp,
     creationMessageNeedsResultSync,
     creationShotRail,
-    creationVideoShotOrdinal,
     isImageAttachment,
     isVideoAttachment,
     materializeCreationTaskResults,
@@ -89,7 +88,8 @@ import {
     reconcileCreationTaskMessages,
     type PersistedCreationTask,
 } from "./creation-conversations";
-import { CreationComposer, CreationEmptySuggest, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
+import { CreationComposer, CreationEmptySuggest, CreationHistoryDrawer, CreationModeCard, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
+import { CreationThreadMessages, type CreationThreadHandle } from "./creation-thread-messages";
 import { appendCreationReference, creationAttachmentFromResult, type CreationReferenceDrop } from "./creation-reference-drop";
 import { declaredInspirationSources } from "@/lib/inspirations/catalog";
 import { fillablePrompt } from "@/lib/inspirations/resolve";
@@ -254,6 +254,7 @@ export default function CreatePage() {
     const abortRef = useRef<AbortController | null>(null);
     const composerFocusRef = useRef<HTMLTextAreaElement>(null);
     const threadScrollRef = useRef<HTMLElement>(null);
+    const threadMessagesRef = useRef<CreationThreadHandle>(null);
     const launchpadRef = useRef<HTMLElement>(null);
     const reducedMotion = useReducedMotion();
     const [launchpadCondensed, setLaunchpadCondensed] = useState(false);
@@ -371,7 +372,7 @@ export default function CreatePage() {
     const videoShots = useMemo(() => creationShotRail(activeConversation?.messages || []), [activeConversation]);
     const jumpToShot = (shot: CreationShotRailEntry) => {
         const id = shot.result?.id;
-        if (id) document.getElementById(`creation-shot-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+        if (id) threadMessagesRef.current?.scrollToMessage(id);
     };
 
     useEffect(() => {
@@ -1897,29 +1898,28 @@ export default function CreatePage() {
                         />
                         <main ref={threadScrollRef} onScroll={handleThreadScroll} className="creation-thread-scroll creation-scrollbar">
                             <section className="creation-thread-stage">
-                                <div className="creation-results">
-                                    {activeConversation.messages.map((item, index) => (
-                                        <div key={item.id} id={`creation-shot-${item.id}`} className="creation-thread-message">
-                                            <CreationMessageView
-                                                item={item}
-                                                shotNumber={creationVideoShotOrdinal(videoShots, item)}
-                                                onRetryFailure={() => regenerateMessage(item, index)}
-                                                onRefreshResult={() => void refreshMessageResult(item)}
-                                                onRecoverMedia={() => void recoverMessageMedia(item)}
-                                                refreshingResult={resultRefreshIds.has(item.id)}
-                                                onCreateVariant={() => createVariant(item, index)}
-                                                onUseImageReference={(image) => void addComposerReferences({ kind: "result", image })}
-                                                imageReferenceBusy={busy || referenceReplacementBusy || referenceDropBusy}
-                                                onContinueCanvas={(ids) => void continueOnCanvas(ids)}
-                                                openingCanvas={openingCanvas}
-                                                onEditUserMessage={(text) => {
-                                                    setPrompt(text);
-                                                    window.requestAnimationFrame(() => composerFocusRef.current?.focus());
-                                                }}
-                                            />
-                                        </div>
-                                    ))}
-                                </div>
+                                <CreationThreadMessages
+                                    key={`${activeConversationScope}:${activeConversation.id}`}
+                                    ref={threadMessagesRef}
+                                    messages={activeConversation.messages}
+                                    shots={videoShots}
+                                    refreshingIds={resultRefreshIds}
+                                    openingCanvas={openingCanvas}
+                                    scrollRef={threadScrollRef}
+                                    followLatestRef={followLatestMessageRef}
+                                    reducedMotion={Boolean(reducedMotion)}
+                                    onRetry={regenerateMessage}
+                                    onRefresh={(item) => void refreshMessageResult(item)}
+                                    onRecover={(item) => void recoverMessageMedia(item)}
+                                    onVariant={createVariant}
+                                    onContinue={(ids) => void continueOnCanvas(ids)}
+                                    onEdit={(text) => {
+                                        setPrompt(text);
+                                        window.requestAnimationFrame(() => composerFocusRef.current?.focus());
+                                    }}
+                                    onUseImageReference={(image) => void addComposerReferences({ kind: "result", image })}
+                                    imageReferenceBusy={busy || referenceReplacementBusy || referenceDropBusy}
+                                />
                             </section>
                         </main>
                         <section className="creation-thread-composer">

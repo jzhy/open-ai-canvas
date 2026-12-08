@@ -4,6 +4,8 @@ import { buildNodeConfig, videoConfigPatch } from "../src/components/canvas/canv
 import { applyNodeConfigPatch } from "../src/lib/canvas/canvas-project-domain";
 import { buildGenerationConfig } from "../src/lib/canvas/canvas-project-generation";
 import { prepareBackendGenerationTask } from "../src/services/api/generation-task";
+import { apiClient, ApiError } from "../src/services/api/request";
+import { generationErrorMessage } from "../src/lib/generation-error";
 import { createModelChannel, defaultConfig, encodeChannelModel } from "../src/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
 
@@ -53,6 +55,29 @@ function agentPlanVideoConfig() {
 }
 
 describe("generation-task ark asset references", () => {
+    test("reference upload preserves structured storage quota errors through task preparation", async () => {
+        const previous = apiClient.defaults.adapter;
+        apiClient.defaults.adapter = async () => {
+            throw new ApiError("storage quota rejected", { status: 403, reason: "storage_capacity_exceeded", retryable: false });
+        };
+        try {
+            let caught: unknown;
+            try {
+                await prepareBackendGenerationTask({
+                    mode: "image",
+                    prompt: "edit this",
+                    config: agentPlanImageConfig(),
+                    referenceImages: [{ id: "local", name: "local.png", type: "image/png", dataUrl: "data:image/png;base64,eA==" }],
+                });
+            } catch (error) {
+                caught = error;
+            }
+            expect(caught).toBeInstanceOf(Error);
+            expect(generationErrorMessage(caught)).toContain("存储空间不足");
+        } finally {
+            apiClient.defaults.adapter = previous;
+        }
+    });
     test.each([
         ["false", "true"],
         ["true", "false"],

@@ -363,6 +363,26 @@ func TestThumbnailObjectKey(t *testing.T) {
 	}
 }
 
+func TestResolveAccessThumbnailUsesDerivativeButModelInputUsesOriginal(t *testing.T) {
+	r := testReadyResource("aliyun")
+	r.Kind, r.ThumbnailStatus, r.ThumbnailMimeType = "image", "ready", "image/jpeg"
+	r.ThumbnailSize, r.ThumbnailWidth, r.ThumbnailHeight = 25000, 341, 512
+	setting := storage.Settings{Provider: "aliyun", CDNBaseURL: "https://media.example.com", Delivery: storage.DeliverySettings{CDNAuthMode: "public"}}
+	for _, purpose := range []AccessPurpose{PurposeDisplay, PurposeProvider, PurposeCopy} {
+		access, err := ResolveAccess(r, setting, AccessOptions{Purpose: purpose, Variant: VariantThumbnail}, time.Now(), testPlatformURL(&[]ResourceVariant{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if purpose == PurposeDisplay {
+			if access.ActualVariant != VariantThumbnail || !strings.Contains(access.URL, ThumbnailObjectKey("test.png")) {
+				t.Fatalf("thumbnail: %#v", access)
+			}
+		} else if access.ActualVariant != VariantOriginal || strings.Contains(access.URL, ".thumb-v1.jpg") {
+			t.Fatalf("original %s: %#v", purpose, access)
+		}
+	}
+}
+
 func mustQuery(t *testing.T, raw string) url.Values {
 	t.Helper()
 	parsed, err := url.Parse(raw)

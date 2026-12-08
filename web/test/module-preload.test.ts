@@ -5,16 +5,99 @@ import { runInNewContext } from "node:vm";
 import { resilientPreload } from "../build/resilient-preload";
 import { PageResourceError, prioritizeModuleLoad, warmPreloadResources, withModuleLoadPriority } from "../src/lib/module-preload";
 
-test("有效的资源下载不受前端总时限中止", async () => {
+test("资源下载有无进展超时保护", async () => {
     const original = globalThis.fetch;
     try {
         globalThis.fetch = (async (_input, init) => {
-            expect(init?.signal).toBeUndefined();
+            expect(init?.signal).toBeInstanceOf(AbortSignal);
             return new Response("export default 1", { headers: { "Content-Type": "application/javascript" } });
         }) as typeof fetch;
         await warmPreloadResources(["https://assets.example/slow.js"]);
     } finally {
         globalThis.fetch = original;
+    }
+});
+
+test("连接无响应会有限重试、释放下载槽位，之后可重新加载", async () => {
+    const previousFetch = globalThis.fetch;
+    const previousTimeout = globalThis.setTimeout;
+    let calls = 0;
+    let aborted = 0;
+    globalThis.setTimeout = ((callback: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => previousTimeout(callback, delay === 15_000 ? 5 : delay, ...args)) as typeof setTimeout;
+    globalThis.fetch = ((_input, init) => {
+        calls++;
+        return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+                "abort",
+                () => {
+                    aborted++;
+                    reject(init.signal!.reason);
+                },
+                { once: true },
+            );
+        });
+    }) as typeof fetch;
+    try {
+        const url = "https://assets.example/stalled-headers.js";
+        await expect(warmPreloadResources([url])).rejects.toThrow("长时间无响应");
+        expect(calls).toBe(3);
+        expect(aborted).toBe(3);
+        globalThis.fetch = (async () => new Response("export default 1", { headers: { "Content-Type": "application/javascript" } })) as typeof fetch;
+        await warmPreloadResources([url]);
+    } finally {
+        globalThis.fetch = previousFetch;
+        globalThis.setTimeout = previousTimeout;
+    }
+});
+
+test("响应头成功但正文停滞也会退出，持续收到数据的慢下载可以完成", async () => {
+    const previousFetch = globalThis.fetch;
+    const previousTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = ((callback: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => previousTimeout(callback, delay === 15_000 ? 15 : delay, ...args)) as typeof setTimeout;
+    let calls = 0;
+    globalThis.fetch = (async (_input, init) => {
+        calls++;
+        return new Response(
+            new ReadableStream({
+                start(controller) {
+                    init?.signal?.addEventListener("abort", () => controller.error(init.signal!.reason), { once: true });
+                },
+            }),
+            { headers: { "Content-Type": "application/javascript" } },
+        );
+    }) as typeof fetch;
+    try {
+        await expect(warmPreloadResources(["https://assets.example/stalled-body.js"])).rejects.toThrow("长时间无响应");
+        expect(calls).toBe(3);
+        let emitted = 0;
+        globalThis.fetch = (async (_input, init) =>
+            new Response(
+                new ReadableStream({
+                    start(controller) {
+                        let timer: ReturnType<typeof setTimeout>;
+                        const send = () => {
+                            controller.enqueue(new TextEncoder().encode("export const x = 1;"));
+                            if (++emitted === 8) controller.close();
+                            else timer = previousTimeout(send, 4);
+                        };
+                        init?.signal?.addEventListener(
+                            "abort",
+                            () => {
+                                clearTimeout(timer);
+                                controller.error(init.signal!.reason);
+                            },
+                            { once: true },
+                        );
+                        timer = previousTimeout(send, 4);
+                    },
+                }),
+                { headers: { "Content-Type": "application/javascript" } },
+            )) as typeof fetch;
+        await warmPreloadResources(["https://assets.example/progressing.js"]);
+        expect(emitted).toBe(8);
+    } finally {
+        globalThis.fetch = previousFetch;
+        globalThis.setTimeout = previousTimeout;
     }
 });
 

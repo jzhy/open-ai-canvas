@@ -177,6 +177,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         videoGeneration: "영상 생성",
     },
     page: {
+        loadEarlierMessages: "이전 메시지 불러오기 ({{count}}개 남음)",
         taskSyncFailed: "작업 상태를 지금 동기화할 수 없습니다. 잠시 후 새로 고치세요",
         taskStillRunning: "아직 생성 중입니다. 완료되면 자동으로 표시됩니다",
         resultNotLoaded: "작품은 생성되었지만 지금 불러올 수 없습니다. 잠시 후 다시 시도하세요",
