@@ -212,7 +212,16 @@ export function CreationUserMessage({ item, shotNumber, onEditUserMessage }: { i
             <div className="creation-user-message-copy-wrap">
                 <p>{visiblePrompt}</p>
             </div>
-            {item.references?.length ? <CreationMessageReferences references={item.references} /> : null}
+            {item.references?.length ? (
+                <CreationMessageReferences
+                    references={item.references}
+                    onPreview={(type, url, storageKey) => {
+                        setPreviewType(type);
+                        setPreviewStorageKey(storageKey);
+                        setPreviewUrl(url);
+                    }}
+                />
+            ) : null}
             {item.attachments?.length ? (
                 <div className="creation-user-message-attachments">
                     {item.attachments.map((attachment) => {
@@ -233,7 +242,7 @@ export function CreationUserMessage({ item, shotNumber, onEditUserMessage }: { i
                                     setPreviewUrl(kind === "video" ? attachment.url || "" : previewUrl);
                                 }}
                                 aria-label={previewable ? `预览 ${attachment.name || "附件"}` : attachment.name || "附件"}
-                                disabled={previewable && !previewUrl}
+                                disabled={previewable && !previewUrl && !attachment.storageKey}
                             >
                                 {kind === "video" ? (
                                     <CreationSignedVideo storageKey={attachment.storageKey} src={attachment.url || ""} poster={url !== attachment.url ? url : undefined} muted playsInline preload="metadata" />
@@ -424,6 +433,7 @@ export function MediaResult({
                         if (videoState === "error") return retryResultMedia(videoKey);
                         if (!displayResultUrls[0]) return;
                         setPreviewType("video");
+                        setPreviewStorageKey(resourceIdFromStorageKey(videoKey) ? videoKey : undefined);
                         setPreviewUrl(displayResultUrls[0]);
                     }}
                     aria-label={videoState === "error" ? "视频加载失败，点击重新加载" : "预览生成视频"}
@@ -447,12 +457,11 @@ export function MediaResult({
                             data-media-state={mediaStates[key] || "loading"}
                             style={creationResultTileStyle(naturalRatios[key] || creationResultAssetRatio(assets, key) || fallbackRatio)}
                             onClick={() => {
-                                if (mediaStates[key] === "error") return retryResultMedia(key);
-                                if (mediaStates[key] !== "loaded") return;
                                 setPreviewType("image");
+                                setPreviewStorageKey(resourceIdFromStorageKey(key) ? key : undefined);
                                 setPreviewUrl(url);
                             }}
-                            aria-label={mediaStates[key] === "error" ? "图片加载失败，点击重新加载" : mediaStates[key] === "loaded" ? "预览生成图片" : "图片加载中"}
+                            aria-label="预览生成图片"
                             aria-busy={mediaStates[key] === "loaded" || mediaStates[key] === "error" ? undefined : true}
                         >
                             <CachedResourceImage
@@ -481,7 +490,7 @@ export function MediaResult({
                                 onError={() => markResultMedia(key, "error")}
                                 onLoadFailure={() => markResultMedia(key, "error")}
                             />
-                            {mediaStates[key] === "error" ? <CreationResultMediaError label="图片加载失败，点击重试" /> : null}
+                            {mediaStates[key] === "error" ? <CreationResultMediaError label="缩略图加载失败，点击查看原图" /> : null}
                             <span>
                                 <Maximize2 />
                             </span>
@@ -517,7 +526,15 @@ export function MediaResult({
                     </a>
                 ))}
             </div>
-            <CreationMediaPreviewModal url={previewUrl} type={previewType} onClose={() => setPreviewUrl("")} />
+            <CreationMediaPreviewModal
+                url={previewUrl}
+                type={previewType}
+                storageKey={previewStorageKey}
+                onClose={() => {
+                    setPreviewUrl("");
+                    setPreviewStorageKey(undefined);
+                }}
+            />
         </div>
     );
 }
@@ -728,15 +745,15 @@ function CreationNoticeButton({ primary = false, icon: Icon, busy = false, busyL
     );
 }
 
-export function CreationMessageReferences({ references }: { references: CreationReference[] }) {
+export function CreationMessageReferences({ references, onPreview }: { references: CreationReference[]; onPreview: (type: "image" | "video", url: string, storageKey?: string) => void }) {
     return (
         <div className="creation-user-message-references" aria-label="本次引用">
             {references.map((reference) => {
                 const Icon = reference.kind === "skill" ? Blocks : reference.kind === "image" ? ImageIcon : reference.kind === "video" ? Film : reference.kind === "audio" ? Music2 : FileText;
                 const imageUrl = reference.kind === "image" ? resolveResourceUrl(reference.storageKey, reference.previewUrl) : reference.previewUrl;
                 const displayLabel = reference.displayLabel || reference.label;
-                return (
-                    <span key={reference.id} className="creation-user-message-reference" title={displayLabel}>
+                const content = (
+                    <>
                         {imageUrl && reference.kind === "video" ? (
                             <CreationSignedVideo storageKey={reference.storageKey} src={imageUrl} muted playsInline preload="metadata" aria-label={displayLabel} />
                         ) : imageUrl && reference.kind === "image" ? (
@@ -745,6 +762,22 @@ export function CreationMessageReferences({ references }: { references: Creation
                             <Icon />
                         )}
                         <span>{displayLabel}</span>
+                    </>
+                );
+                return (reference.kind === "image" || reference.kind === "video") && (imageUrl || reference.storageKey) ? (
+                    <button
+                        key={reference.id}
+                        type="button"
+                        className="creation-user-message-reference"
+                        title={displayLabel}
+                        aria-label={`预览 ${displayLabel}`}
+                        onClick={() => onPreview(reference.kind === "video" ? "video" : "image", imageUrl || "", reference.storageKey)}
+                    >
+                        {content}
+                    </button>
+                ) : (
+                    <span key={reference.id} className="creation-user-message-reference" title={displayLabel}>
+                        {content}
                     </span>
                 );
             })}
@@ -779,10 +812,11 @@ function CreationSignedVideo({ storageKey, src = "", ...props }: Omit<VideoHTMLA
 }
 
 export function CreationMediaPreviewModal({ url, storageKey, type, onClose }: { url: string; storageKey?: string; type: "image" | "video"; onClose: () => void }) {
+    if (!url && !storageKey) return null;
     if (type === "image") return <CanvasImagePreview storageKey={storageKey} src={url} alt="媒体预览" onClose={onClose} />;
 
     return (
-        <AppModal flush open={Boolean(url)} title={null} footer={null} centered destroyOnHidden width="min(1160px, calc(100vw - 32px))" onCancel={onClose} className="creation-media-preview-modal">
+        <AppModal flush open={Boolean(url || storageKey)} title={null} footer={null} centered destroyOnHidden width="min(1160px, calc(100vw - 32px))" onCancel={onClose} className="creation-media-preview-modal">
             {url || storageKey ? <CreationSignedVideo controls autoPlay className="creation-media-preview-video" storageKey={storageKey} src={url} /> : null}
         </AppModal>
     );
@@ -819,7 +853,7 @@ export function CreationAttachmentThumbnail({ item, onPreview, onRemove }: { ite
     return (
         <div className="creation-reference-card-content">
             {previewable ? (
-                <button type="button" className="creation-reference-card-preview" title={item.name} onClick={() => onPreview(kind === "video" ? "video" : "image", previewUrl, item.storageKey)} aria-label={`放大预览 ${item.name}`} disabled={!previewUrl}>
+                <button type="button" className="creation-reference-card-preview" title={item.name} onClick={() => onPreview(kind === "video" ? "video" : "image", previewUrl, item.storageKey)} aria-label={`放大预览 ${item.name}`} disabled={!previewUrl && !item.storageKey}>
                     {content}
                     <span aria-hidden="true">
                         <Maximize2 />

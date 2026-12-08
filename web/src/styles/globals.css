@@ -17387,6 +17387,14 @@ html:not(.dark) .creation-home .creation-chat-control[aria-expanded="true"] {
     border-radius: 4px;
     object-fit: cover;
 }
+button.creation-user-message-reference {
+    border: 0;
+    cursor: zoom-in;
+}
+button.creation-user-message-reference:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
 .creation-user-message-reference .cached-resource-image-shell {
     display: block;
     width: 17px;
