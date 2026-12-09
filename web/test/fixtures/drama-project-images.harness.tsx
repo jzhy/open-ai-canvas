@@ -208,6 +208,30 @@ test("library images keep the original remote asset identity and category when l
     expect(save).toHaveBeenCalledWith({ referenceImages: [{ resourceId: "street", name: "雨夜街道" }] });
 });
 
+test("an empty server library does not restore deleted assets from the browser cache", async () => {
+    const library = spyOn(sync, "loadAssetLibraryPage").mockResolvedValue({ assets: [], total: 0, categoryCounts: {}, page: 1, pageSize: 40 } as Awaited<ReturnType<typeof sync.loadAssetLibraryPage>>);
+    useAssetStore.setState({
+        assets: [
+            {
+                id: "deleted-asset",
+                kind: "image",
+                title: "已删除的缓存图片",
+                category: "material",
+                tags: [],
+                coverUrl: "",
+                createdAt: "2026-11-12",
+                updatedAt: "2026-11-12",
+                data: { dataUrl: "", storageKey: "resource:deleted-image", width: 1024, height: 1024, bytes: 1024, mimeType: "image/png" },
+            },
+        ],
+    });
+    await render(mock(async () => {}));
+    await click("从素材库导入");
+    expect(library).toHaveBeenCalled();
+    expect(document.querySelectorAll(".asset-picker-card-action")).toHaveLength(0);
+    expect(document.querySelector(".asset-picker-grid-wrap")?.textContent).not.toContain("已删除的缓存图片");
+});
+
 test("historical images load only the selected episode, deduplicate resources, and keep selection after failed save", async () => {
     const summary = spyOn(drama, "getDrama").mockResolvedValue({
         episodes: [

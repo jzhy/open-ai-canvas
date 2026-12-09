@@ -1,0 +1,207 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "wavespeed-krea-image",
+  "version": "1.0.0",
+  "name": "WaveSpeed Krea Image",
+  "author": "幕川",
+  "description": "Krea v2 Large 文生图与风格参考图协议，使用 WaveSpeed 异步任务接口。",
+  "documentation": "# WaveSpeed Krea Image\n\n用于 `wavespeed-ai/krea-v2-large/text-to-image` 的专用异步图片协议。渠道提供 WaveSpeed Bearer API Key，Base URL 为 `https://api.wavespeed.ai/api/v3`。\n\n创建请求为 `POST /{{model}}`，JSON 包含 `prompt`、`aspect_ratio`、`creativity` 和 `reference`。比例可选 `1:1`、`4:3`、`3:2`、`16:9`、`2.35:1`、`4:5`、`2:3`、`9:16`，默认 `1:1`。创意强度为 `raw`、`low`、`medium`、`high`，默认 `medium`，通过 `providerOptions.wavespeed-krea-image.creativity` 映射。\n\n风格参考图映射为 `reference: [{image: 公网原图URL, strength: 1}]`，最多10张；无参考图时发送空数组。每次生成一张图。不发送质量、分辨率、数量和输出格式等上游未声明字段，不支持蒙版编辑。\n\n响应 `data.id` 为任务标识，使用 `GET /predictions/{{taskId}}/result` 查询；`data.status` 表示状态，`data.outputs` 是完成后的图片地址，`data.error` 是失败信息。宿主下载持久化临时结果。模型能力、价格和启用状态由系统渠道单独配置。\n",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "WaveSpeed API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "wavespeed-krea-image",
+        "label": "WaveSpeed Krea v2 Large",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://api.wavespeed.ai/api/v3",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "Krea v2 Large 的完整端点标识。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "图片内容描述。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "required": false,
+            "mapping": "reference[].image",
+            "description": "最多10张风格参考原图的公网URL，默认强度1。"
+          },
+          {
+            "name": "aspectRatio",
+            "type": "string",
+            "required": false,
+            "mapping": "aspect_ratio",
+            "description": "上游声明的8种比例。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "provider-specific fields",
+            "description": "wavespeed-krea-image.creativity 控制创意强度。"
+          }
+        ],
+        "imageParameters": [
+          {
+            "name": "size",
+            "label": "画面比例",
+            "type": "string",
+            "binding": "aspectRatio",
+            "encoding": "ratio",
+            "values": [
+              "1:1",
+              "4:3",
+              "3:2",
+              "16:9",
+              "2.35:1",
+              "4:5",
+              "2:3",
+              "9:16"
+            ],
+            "default": "1:1",
+            "enabled": true
+          },
+          {
+            "name": "count",
+            "label": "生成数量",
+            "type": "integer",
+            "binding": "imageCount",
+            "min": 1,
+            "max": 1,
+            "step": 1,
+            "default": 1,
+            "enabled": true
+          },
+          {
+            "name": "creativity",
+            "label": "创意强度",
+            "type": "string",
+            "binding": "providerOptions.wavespeed-krea-image.creativity",
+            "values": [
+              "raw",
+              "low",
+              "medium",
+              "high"
+            ],
+            "default": "medium",
+            "enabled": true
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/{{model}}",
+          "contentType": "application/json",
+          "body": {
+            "prompt": {
+              "$ref": "request.prompt"
+            },
+            "aspect_ratio": {
+              "$coalesce": [
+                {
+                  "$ref": "request.aspectRatio"
+                },
+                "1:1"
+              ]
+            },
+            "creativity": {
+              "$coalesce": [
+                {
+                  "$ref": "request.providerOptions.wavespeed-krea-image.creativity"
+                },
+                "medium"
+              ]
+            },
+            "reference": {
+              "$map": {
+                "from": {
+                  "$ref": "request.images"
+                },
+                "as": "media",
+                "in": {
+                  "image": {
+                    "$ref": "media.value"
+                  },
+                  "strength": 1
+                }
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/predictions/{{taskId}}/result"
+        },
+        "response": {
+          "taskId": {
+            "$ref": "response.data.id"
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.data.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.data.error"
+              },
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.message"
+              }
+            ]
+          },
+          "images": {
+            "$ref": "response.data.outputs"
+          },
+          "errorPaths": [
+            "error.code"
+          ],
+          "resultEphemeral": true
+        }
+      }
+    ]
+  }
+}

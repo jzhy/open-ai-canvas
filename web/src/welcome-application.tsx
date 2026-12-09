@@ -1,3 +1,5 @@
+import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
 import "@/i18n";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -8,7 +10,11 @@ import { installSiteTrafficCollector } from "@/services/site-traffic";
 
 let disposeTraffic: (() => void) | undefined;
 let disposed = false;
-if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; disposeTraffic?.(); });
+if (import.meta.hot)
+    import.meta.hot.dispose(() => {
+        disposed = true;
+        disposeTraffic?.();
+    });
 
 async function renderWelcome() {
     try {
@@ -18,7 +24,11 @@ async function renderWelcome() {
             window.location.replace("/");
             return;
         }
-        createRoot(document.getElementById("root")!).render(<StrictMode><WelcomePage /></StrictMode>);
+        createRoot(document.getElementById("root")!).render(
+            <StrictMode>
+                <WelcomePage />
+            </StrictMode>,
+        );
         disposeTraffic = installSiteTrafficCollector();
     } catch (error) {
         if (disposed) return;

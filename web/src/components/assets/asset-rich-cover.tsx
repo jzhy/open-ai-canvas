@@ -34,9 +34,9 @@ function useResourceDisplayUrl(storageKey: string | undefined, variant: "origina
  * 角色卡封面：立绘 + 同图模糊底，名字首字作空态。素材库卡片、素材档案与画布素材选择共用，
  * 保证角色卡在任何入口都长得像一张角色卡，而不是一个灰底图标。
  */
-export function CharacterAssetCover({ asset, size = "card" }: { asset: EntityAsset; size?: "card" | "hero" }) {
+export function CharacterAssetCover({ asset, size = "card", variant }: { asset: EntityAsset; size?: "card" | "hero"; variant?: "original" | "thumbnail" }) {
     const storageKey = asset.data.coverStorageKey;
-    const cover = useResourceDisplayUrl(storageKey, size === "hero" ? "original" : "thumbnail");
+    const cover = useResourceDisplayUrl(storageKey, variant || (size === "hero" ? "original" : "thumbnail"));
     const [broken, setBroken] = useState("");
     const url = cover?.url && broken !== cover.url ? cover.url : "";
     const showEmpty = !storageKey || cover?.failed || (cover && !url);

@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type ImgHTMLAttributes, type ReactNode } f
 import { getResourceAccess, resolveResourceAccessURL, resourceIdFromStorageKey, type ResourceAccessVariant } from "@/services/api/resources";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { resolveImageUrl } from "@/services/image-storage";
-import { prepareCanvasImage } from "@/services/canvas-image-loader";
 
 type CachedResourceImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
     storageKey?: string;
@@ -12,25 +11,24 @@ type CachedResourceImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src">
     loadingFallback?: ReactNode;
     eager?: boolean;
     variant?: ResourceAccessVariant;
+    onLoadFailure?: () => void;
+    refreshAccess?: boolean;
 };
 
-/**
- * 远程资源图片统一使用 OSS/CDN 授权地址。
- * Blob 缓存仍可用于导出、抽帧等字节处理，但不作为媒体展示 src，避免把
- * `blob:http(s)://...` 泄露到节点、素材库和浏览器媒体链路中。
- */
-export function CachedResourceImage({ storageKey, src = "", fallback = null, loadingFallback = fallback, eager = false, variant = "original", onError, ...props }: CachedResourceImageProps) {
+/** Cache access descriptors; let the visible image own its download and load events. */
+export function CachedResourceImage({ storageKey, src = "", fallback = null, loadingFallback = fallback, eager = false, variant = "original", onError, onLoadFailure, refreshAccess = false, ...props }: CachedResourceImageProps) {
     const resourceId = resourceIdFromStorageKey(storageKey);
     const remoteResource = Boolean(resourceId);
-    const localImageResource = Boolean(storageKey && storageKey.startsWith("image:"));
     const scope = getActiveUserScope();
-    const identity = `${scope}:${resourceId || storageKey || src}`;
+    const identity = `${scope}:${resourceId || storageKey || src}:${variant}`;
     const targetRef = useRef<HTMLSpanElement>(null);
     const [nearViewport, setNearViewport] = useState(eager || !remoteResource);
-    const [displayed, setDisplayed] = useState<{ identity: string; src: string } | null>(null);
-    const displayedRef = useRef(displayed);
-    displayedRef.current = displayed;
+    const [displayed, setDisplayed] = useState<{ identity: string; src: string; revision: number } | null>(null);
     const [failedIdentity, setFailedIdentity] = useState("");
+    const callbacks = useRef({ onError, onLoadFailure });
+    callbacks.current = { onError, onLoadFailure };
+    const generationRef = useRef(0);
+    const recoveryRef = useRef({ renewed: false, original: false, local: false, busy: false, actualVariant: variant });
     const cachedSrc = displayed?.identity === identity ? displayed.src : "";
 
     useEffect(() => {
@@ -38,11 +36,12 @@ export function CachedResourceImage({ storageKey, src = "", fallback = null, loa
             setNearViewport(true);
             return;
         }
-        const image = targetRef.current;
-        if (!image || typeof IntersectionObserver === "undefined") {
+        const target = targetRef.current;
+        if (!target || typeof IntersectionObserver === "undefined") {
             setNearViewport(true);
             return;
         }
+        setNearViewport(false);
         const observer = new IntersectionObserver(
             (entries) => {
                 if (entries.some((entry) => entry.isIntersecting)) {
@@ -52,88 +51,94 @@ export function CachedResourceImage({ storageKey, src = "", fallback = null, loa
             },
             { rootMargin: "240px" },
         );
-        observer.observe(image);
+        observer.observe(target);
         return () => observer.disconnect();
-    }, [eager, remoteResource]);
+    }, [eager, identity, remoteResource]);
 
     useEffect(() => {
         if (remoteResource && !nearViewport) return;
-        const controller = new AbortController();
+        const generation = ++generationRef.current;
         let cancelled = false;
-        const isCurrent = () => !cancelled && !controller.signal.aborted && getActiveUserScope() === scope;
+        recoveryRef.current = { renewed: false, original: false, local: false, busy: false, actualVariant: variant };
+        const isCurrent = () => !cancelled && generationRef.current === generation && getActiveUserScope() === scope;
         const load = async () => {
             let candidate = src;
-            if (remoteResource && resourceId) {
-                try {
-                    const access = await getResourceAccess(storageKey, "display", variant);
-                    candidate = resolveResourceAccessURL(access.url);
-                } catch (error) {
-                    if (variant !== "thumbnail") throw error;
-                    const access = await getResourceAccess(storageKey, "display", "original");
-                    candidate = resolveResourceAccessURL(access.url);
-                }
-            } else if (localImageResource && storageKey) {
-                candidate = (await resolveImageUrl(storageKey, src)) || src;
-            }
+            if (remoteResource) {
+                const access = await getResourceAccess(storageKey, "display", variant, "", { forceRefresh: refreshAccess });
+                if (!isCurrent()) return;
+                recoveryRef.current.actualVariant = access.actualVariant;
+                candidate = resolveResourceAccessURL(access.url);
+            } else if (storageKey?.startsWith("image:")) candidate = (await resolveImageUrl(storageKey, src)) || src;
             if (!candidate) throw new Error("图片地址为空");
-            try {
-                await prepareCanvasImage(candidate, controller.signal);
-            } catch (error) {
-                if (!remoteResource || variant !== "thumbnail") {
-                    if (candidate !== src && src) await prepareCanvasImage(src, controller.signal);
-                    else throw error;
-                } else {
-                    const access = await getResourceAccess(storageKey, "display", "original");
-                    const originalURL = resolveResourceAccessURL(access.url);
-                    if (!originalURL || originalURL === candidate) throw error;
-                    await prepareCanvasImage(originalURL, controller.signal);
-                    candidate = originalURL;
-                }
-            }
             if (isCurrent()) {
-                setDisplayed({ identity, src: candidate });
+                setDisplayed({ identity, src: candidate, revision: 0 });
                 setFailedIdentity("");
             }
         };
         void load().catch(() => {
-            if (isCurrent() && displayedRef.current?.identity !== identity) setFailedIdentity(identity);
+            if (isCurrent()) {
+                setFailedIdentity(identity);
+                callbacks.current.onLoadFailure?.();
+            }
         });
         return () => {
             cancelled = true;
-            controller.abort();
+            generationRef.current++;
         };
-    }, [identity, localImageResource, nearViewport, remoteResource, resourceId, scope, src, storageKey, variant]);
+    }, [identity, nearViewport, refreshAccess, remoteResource, scope, src, storageKey, variant]);
 
-    const handleImgError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
-        if (localImageResource && storageKey && cachedSrc.startsWith("blob:")) {
-            void resolveImageUrl(storageKey)
-                .then((url) => {
-                    if (url && url !== cachedSrc) {
-                        const controller = new AbortController();
-                        void prepareCanvasImage(url, controller.signal).then(() => setDisplayed({ identity, src: url })).catch(() => {
-                            setFailedIdentity(identity);
-                            onError?.(e);
-                        });
-                        return;
-                    }
-                    setFailedIdentity(identity);
-                    onError?.(e);
-                })
-                .catch(() => {
-                    setFailedIdentity(identity);
-                    onError?.(e);
-                });
+    const handleImgError = (event: React.SyntheticEvent<HTMLImageElement, Event>) => {
+        const generation = generationRef.current;
+        const isCurrent = () => generationRef.current === generation && getActiveUserScope() === scope;
+        const recovery = recoveryRef.current;
+        if (recovery.busy || !isCurrent()) return;
+        const fail = () => {
+            if (!isCurrent()) return;
+            setFailedIdentity(identity);
+            callbacks.current.onError?.(event);
+            callbacks.current.onLoadFailure?.();
+        };
+        let recover: (() => Promise<string>) | undefined;
+        if (remoteResource && !recovery.renewed) {
+            recovery.renewed = true;
+            recover = async () => {
+                const access = await getResourceAccess(storageKey, "display", variant, "", { forceRefresh: true });
+                if (isCurrent()) recovery.actualVariant = access.actualVariant;
+                return resolveResourceAccessURL(access.url);
+            };
+        } else if (remoteResource && recovery.actualVariant === "thumbnail" && !recovery.original) {
+            recovery.original = true;
+            recovery.actualVariant = "original";
+            recover = async () => resolveResourceAccessURL((await getResourceAccess(storageKey, "display", "original")).url);
+        } else if (!remoteResource && storageKey?.startsWith("image:") && !recovery.local) {
+            recovery.local = true;
+            recover = async () => resolveImageUrl(storageKey, src);
+        }
+        if (!recover) {
+            fail();
             return;
         }
-        setFailedIdentity(identity);
-        onError?.(e);
+        recovery.busy = true;
+        void recover()
+            .then((url) => {
+                if (!isCurrent()) return;
+                if (!url) throw new Error("图片地址为空");
+                recovery.busy = false;
+                setDisplayed((current) => ({ identity, src: url, revision: (current?.revision || 0) + 1 }));
+                setFailedIdentity("");
+            })
+            .catch(() => {
+                recovery.busy = false;
+                fail();
+            });
     };
 
-    if (failedIdentity === identity && fallback) return <>{fallback}</>;
-    if (!remoteResource) return <img {...props} src={cachedSrc || undefined} onError={handleImgError} />;
+    if (failedIdentity === identity) return <>{fallback}</>;
+    const image = cachedSrc ? <img {...props} key={`${identity}:${displayed?.revision}`} src={cachedSrc} onError={handleImgError} /> : null;
+    if (!remoteResource) return image || <>{loadingFallback}</>;
     return (
         <span ref={targetRef} className="cached-resource-image-shell">
-            {cachedSrc ? <img {...props} src={cachedSrc} onError={handleImgError} /> : failedIdentity === identity ? fallback : loadingFallback}
+            {image || loadingFallback}
         </span>
     );
 }

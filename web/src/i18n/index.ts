@@ -1,47 +1,27 @@
-import i18next, { type Resource } from "i18next";
+import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
 
 import { useLocaleStore } from "@/stores/use-locale-store";
-import { AREA_CATALOGS } from "./areas";
-import { DEFAULT_LOCALE, SUPPORTED_LOCALES, type AppLocale } from "./locales";
-import { deDE } from "./messages/de-DE";
-import { enUS } from "./messages/en-US";
-import { frFR } from "./messages/fr-FR";
-import { jaJP } from "./messages/ja-JP";
-import { koKR } from "./messages/ko-KR";
-import { zhCN } from "./messages/zh-CN";
-import { personalAppearanceMessages } from "./personal-appearance-messages";
-import { personalAvatarMessages } from "./personal-avatar-messages";
-import { membershipMessages } from "./membership-messages";
+import { DEFAULT_LOCALE, type AppLocale } from "./locales";
+import zhCN from "./catalogs/zh-CN";
 
-const CORE_CATALOGS: Record<AppLocale, object> = { "zh-CN": zhCN, "en-US": enUS, "fr-FR": frFR, "de-DE": deDE, "ja-JP": jaJP, "ko-KR": koKR };
-
-/** 每种语言 = 公共目录 + 各页面区域目录（区域名作为顶级命名空间）。 */
-function buildResources(): Resource {
-    return Object.fromEntries(
-        SUPPORTED_LOCALES.map(({ code }) => [
-            code,
-            {
-                translation: {
-                    ...CORE_CATALOGS[code],
-                    personalAppearance: personalAppearanceMessages[code],
-                    personalAvatar: personalAvatarMessages[code],
-                    membership: membershipMessages[code],
-                    ...Object.fromEntries(Object.entries(AREA_CATALOGS).map(([area, catalog]) => [area, catalog[code]])),
-                },
-            },
-        ]),
-    );
-}
+const localeLoaders = {
+    "en-US": () => import("./catalogs/en-US"),
+    "fr-FR": () => import("./catalogs/fr-FR"),
+    "de-DE": () => import("./catalogs/de-DE"),
+    "ja-JP": () => import("./catalogs/ja-JP"),
+    "ko-KR": () => import("./catalogs/ko-KR"),
+};
+const pendingLocales = new Map<AppLocale, Promise<void>>();
 
 /**
  * 应用唯一的 i18next 实例。语言来自 useLocaleStore（本设备偏好，首次按浏览器语言），
- * 缺失的键回退到简体中文，保证未翻译的页面仍可用。资源随包内联，初始化同步完成。
+ * 中文兜底同步可用；其他语言按需下载，应用挂载前等待当前语言就绪。
  */
 export const i18n = i18next.createInstance();
 
 void i18n.use(initReactI18next).init({
-    resources: buildResources(),
+    resources: { [DEFAULT_LOCALE]: { translation: zhCN } },
     lng: useLocaleStore.getState().locale,
     fallbackLng: DEFAULT_LOCALE,
     initAsync: false,
@@ -49,8 +29,27 @@ void i18n.use(initReactI18next).init({
     interpolation: { escapeValue: false },
 });
 
+export async function ensureLocale(locale: AppLocale): Promise<void> {
+    if (!i18n.hasResourceBundle(locale, "translation") && locale !== "zh-CN") {
+        let pending = pendingLocales.get(locale);
+        if (!pending) {
+            pending = localeLoaders[locale]()
+                .then(({ default: catalog }) => {
+                    i18n.addResourceBundle(locale, "translation", catalog);
+                })
+                .finally(() => pendingLocales.delete(locale));
+            pendingLocales.set(locale, pending);
+        }
+        await pending;
+    }
+    // A slower previous selection must not overwrite the most recent language.
+    if (useLocaleStore.getState().locale === locale) await i18n.changeLanguage(locale);
+}
+
+export const i18nReady = ensureLocale(useLocaleStore.getState().locale);
+
 useLocaleStore.subscribe((state, previous) => {
-    if (state.locale !== previous.locale) void i18n.changeLanguage(state.locale);
+    if (state.locale !== previous.locale) void ensureLocale(state.locale).catch((error) => console.warn("界面语言加载失败，使用中文兜底", error));
 });
 
 /** 当前界面语言；用于 Intl 日期与数字格式化。 */

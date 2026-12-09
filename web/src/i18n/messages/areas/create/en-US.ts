@@ -178,6 +178,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         videoGeneration: "Video generation",
     },
     page: {
+        loadEarlierMessages: "Load earlier messages ({{count}} remaining)",
         taskSyncFailed: "Task status can't be synced right now. Refresh later.",
         taskStillRunning: "Still generating. The result will appear when it's done.",
         resultNotLoaded: "The result was generated but can't be loaded right now. Try again later.",

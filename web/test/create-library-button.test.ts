@@ -75,7 +75,8 @@ describe("creation library button", () => {
 
         expect(createSource).toContain('className="creation-user-message-attachments"');
         expect(createSource).toContain('setPreviewType(kind === "video" ? "video" : "image")');
-        expect(createSource).toContain("<CreationMediaPreviewModal url={previewUrl} type={previewType}");
+        expect(createSource).toMatch(/<CreationMediaPreviewModal\s+url=\{previewUrl\}/);
+        expect(createSource).toContain("storageKey={previewStorageKey}");
         expect(canvasSource).toContain("canPreview ? setImagePreview(reference) : onInsert(reference)");
         expect(canvasSource).toContain("<AntImage");
         expect(canvasSource).toContain("onClick={() => onInsert(reference)}");

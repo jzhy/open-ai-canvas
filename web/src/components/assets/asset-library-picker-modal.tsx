@@ -1049,7 +1049,7 @@ function PickerCard({ item, categoryLabel, selected, onToggle }: { item: AssetLi
                     {item.officialAsset ? (
                         <CachedResourceImage eager storageKey={item.officialAsset.coverStorageKey} alt={item.title} fallback={fallback} loadingFallback={null} onLoad={markLoaded} onError={markFailed} />
                     ) : item.asset?.kind === "entity" ? (
-                        <CharacterAssetCover asset={item.asset} />
+                        <CharacterAssetCover asset={item.asset} variant="original" />
                     ) : item.asset?.kind === "audio" && !hasImage ? (
                         <AudioWaveArt seed={item.asset.id} />
                     ) : hasImage ? (
@@ -1067,7 +1067,7 @@ function PickerCard({ item, categoryLabel, selected, onToggle }: { item: AssetLi
                             onError={markFailed}
                         />
                     ) : (
-                        <AssetMediaPreview asset={item.asset} alt={item.title} fallback={fallback} loadingFallback={null} onLoad={markLoaded} onError={markFailed} />
+                        <AssetMediaPreview asset={item.asset} variant="original" alt={item.title} fallback={fallback} loadingFallback={null} onLoad={markLoaded} onError={markFailed} />
                     )}
                     <span className="asset-picker-card-kind" aria-hidden="true">
                         {kindIcon(item)}

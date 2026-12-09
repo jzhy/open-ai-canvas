@@ -136,7 +136,7 @@ export type ResourceAccessFetchOptions = {
     forceRefresh?: boolean;
 };
 
-type ResourceAccessBatchItem = { resourceId: string; access?: ResourceAccess; error?: { msg?: string } };
+type ResourceAccessBatchItem = { resourceId: string; access?: ResourceAccess; error?: { code?: number; reason?: string; msg?: string } };
 type CachedResourceAccess = { value: ResourceAccess; expiresAt: number };
 type ResourceAccessRequestPayload = {
     resourceId: string;
@@ -458,7 +458,11 @@ function enqueueResourceAccess(entry: Omit<PendingResourceAccess, "resolve" | "r
 
 async function completeResourceAccessBatchEntry(entry: PendingResourceAccess, item: ResourceAccessBatchItem | undefined) {
     if (entry.generation !== accessGeneration || entry.scope !== getActiveUserScope()) throw resourceAccessAbortError();
-    if (!item?.access?.url) throw new Error(item?.error?.msg || "后端未返回资源访问地址");
+    if (!item?.access?.url) {
+        const error = item?.error;
+        if (error?.code === 404) missingResourceIds.add(resourceCacheKey(entry.payload.resourceId));
+        throw new ApiError(error?.msg || "后端未返回资源访问地址", { status: error?.code, reason: error?.reason });
+    }
     const value = item.access;
     const cachedEntry = { value, expiresAt: resourceAccessCacheExpiry(value) } satisfies CachedResourceAccess;
     if (cachedEntry.expiresAt > Date.now()) {
@@ -517,6 +521,8 @@ export async function getResourceAccess(storageKey: string | undefined, purpose:
     const generation = accessGeneration;
     const key = `${scope}:${id}:${purpose}:${variant}:${downloadName}`;
     const forceRefresh = fetchOptions.forceRefresh === true;
+    if (forceRefresh) missingResourceIds.delete(resourceCacheKey(id));
+    else if (missingResourceIds.has(resourceCacheKey(id))) throw new ApiError("资源不存在或已被删除", { status: 404 });
     if (forceRefresh) {
         accessCache.delete(key);
         const inFlightRefresh = accessRequests.get(key);
@@ -551,9 +557,6 @@ export async function getResourceAccess(storageKey: string | undefined, purpose:
                 generation,
                 payload: { resourceId: id, purpose, variant, ...(downloadName ? { downloadName } : {}) },
             });
-        } catch (error) {
-            if (error instanceof ApiError) throw new Error(error.message || "获取对象存储地址失败");
-            throw error;
         } finally {
             if (accessRequests.get(key) === request) accessRequests.delete(key);
         }

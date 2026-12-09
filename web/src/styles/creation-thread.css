@@ -1,0 +1,19 @@
+.creation-load-earlier {
+    display: block;
+    margin: 0 auto 28px;
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: transparent;
+    color: var(--creation-muted);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+}
+.creation-load-earlier:hover {
+    color: var(--creation-text);
+    background: var(--muted);
+}
+.creation-thread-message {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 320px;
+}

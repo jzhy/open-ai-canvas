@@ -1,5 +1,6 @@
 const MAX_ACTIVE_PRELOADS = 4;
 const MAX_BACKGROUND_PRELOADS = MAX_ACTIVE_PRELOADS - 1;
+const RESOURCE_IDLE_TIMEOUT_MS = 15_000;
 
 export class PageResourceError extends Error {
     constructor(
@@ -90,8 +91,15 @@ async function fetchResource(url: string, foreground: boolean) {
     const expectedType = new URL(url).pathname.endsWith(".css") ? /^text\/css(?:;|$)/i : /(?:javascript|ecmascript)/i;
     for (let attempt = 0; attempt < 3; attempt += 1) {
         let retryable = true;
+        const controller = new AbortController();
+        let timer: ReturnType<typeof setTimeout>;
+        const resetIdleTimeout = () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => controller.abort(new PageResourceError(url, "页面资源下载长时间无响应，请检查网络后重试。")), RESOURCE_IDLE_TIMEOUT_MS);
+        };
+        resetIdleTimeout();
         try {
-            const response = await fetch(url, { credentials: "same-origin", priority: foreground ? "high" : "low" });
+            const response = await fetch(url, { credentials: "same-origin", priority: foreground ? "high" : "low", signal: controller.signal });
             if (!response.ok) {
                 retryable = response.status >= 500 || response.status === 408 || response.status === 429;
                 await response.body?.cancel().catch(() => undefined);
@@ -103,14 +111,25 @@ async function fetchResource(url: string, foreground: boolean) {
                 await response.body?.cancel().catch(() => undefined);
                 throw new PageResourceError(url, "页面资源返回了错误的脚本或样式类型", response.status);
             }
-            // Complete the body so the subsequent module/link load can reuse the immutable HTTP cache.
-            await response.arrayBuffer();
+            // Complete the body for the immutable cache. Renew the deadline on each
+            // chunk so a slow but progressing transfer can finish without a total limit.
+            const reader = response.body?.getReader();
+            try {
+                if (reader) {
+                    resetIdleTimeout();
+                    while (!(await reader.read()).done) resetIdleTimeout();
+                }
+            } finally {
+                reader?.releaseLock();
+            }
             return;
         } catch (error) {
             if (!retryable || attempt === 2 || globalThis.navigator?.onLine === false) {
                 throw error instanceof PageResourceError ? error : new PageResourceError(url, "页面资源下载中断", undefined, error);
             }
             await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+        } finally {
+            clearTimeout(timer!);
         }
     }
 }

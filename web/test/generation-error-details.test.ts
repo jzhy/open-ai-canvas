@@ -10,6 +10,26 @@ test("Agent history quota explains recovery without offering file storage", () =
     expect(STORAGE_LIMIT_REASONS.has("storage_capacity_exceeded")).toBe(true);
 });
 
+describe("reference upload failures", () => {
+    test("does not diagnose network failures as object storage configuration failures", () => {
+        expect(generationErrorMessage(new Error("参考图片上传失败：Network Error"))).toBe("参考素材上传失败，网络连接异常，请检查网络后重试。");
+        expect(generationErrorMessage(new Error("参考媒体上传失败：timeout of 60000ms exceeded"))).toBe("参考素材上传超时，请检查网络后重试。");
+    });
+    test("preserves upload authentication and storage quota causes", () => {
+        const cause = Object.assign(new Error("request rejected"), { status: 401 });
+        expect(generationErrorMessage(new Error("参考图片上传失败：request rejected", { cause }))).toBe("参考素材上传失败，登录已失效，请重新登录后重试。");
+        expect(generationErrorMessage(new Error("参考图片上传失败", { cause: { reason: "storage_capacity_exceeded" } }))).toContain("存储空间不足");
+    });
+    test("does not invent a storage configuration diagnosis for unknown uploads", () => {
+        expect(generationErrorMessage("参考图片上传失败")).toBe("参考素材上传失败，请重试；若持续失败，请重新上传参考素材。");
+        expect(generationErrorMessage("参考图片上传失败：文件过大，无法上传")).toBe("参考素材文件过大，请缩小文件后重新上传。");
+    });
+    test("keeps an explicit object storage diagnosis", () => {
+        expect(generationErrorMessage("参考图片上传失败：OSS 上传失败")).toContain("对象存储");
+        expect(generationErrorMessage("参考图片上传失败：UserDisable")).toContain("账号已停用");
+    });
+});
+
 describe("safe upstream error details", () => {
     const detail = "非常抱歉，生成的图片可能违反了关于裸露、色情或情色内容的防护限制。请重试或修改提示语。";
     test("drops upstream detail from the card", () => {
