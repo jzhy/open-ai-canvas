@@ -25,15 +25,6 @@ function conversations(message: CreationMessage): CreationConversation[] {
 const messageOf = (value: CreationConversation[]) => value[0].messages[1];
 
 describe("首页创作：页面没跟上 ≠ 生成失败", () => {
-    test("自动重试成功后，旧失败任务不再计入该图片的结果", () => {
-        const source = conversations(assistant({ mode: "image", status: "pending", taskIds: ["replacement"] }));
-        const context = { conversationId: "conversation-1", messageId: "assistant-1", batchCount: 1 };
-        const original = task({ id: "original", type: "canvas_image", status: "failed", clientContext: context });
-        const replacement = task({ id: "replacement", type: "canvas_image", status: "succeeded", retryOf: "original", clientContext: context, creationResultStorageKeys: ["resource:success"] });
-        const next = messageOf(reconcileCreationTaskMessages(runtime, source, [original, replacement]));
-        expect(next).toMatchObject({ status: "done", content: "图片已生成", resultStorageKeys: ["resource:success"] });
-        expect(next.taskIds).toEqual(["replacement"]);
-    });
     test("手动取回有上游回执但缺少结果的旧视频，普通刷新和其他失败保持只读", async () => {
         const failed = task({ status: "failed", providerRequestId: "original-provider-job", error: "声明式协议已完成但没有返回结果" });
         const saved = task({ status: "succeeded", resultJson: JSON.stringify({ video: { storageKey: "resource:clip" } }) });

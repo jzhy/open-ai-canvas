@@ -32,7 +32,6 @@ import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { creationResultEntries } from "./creation-result-urls";
 import { CREATION_IMAGE_DRAG_TYPE, type CreationImageDrag } from "./creation-reference-drop";
-import type { CreationImageRetryState } from "./creation-image-retry";
 
 export function CreationMessageView({
     item,
@@ -47,8 +46,6 @@ export function CreationMessageView({
     imageReferenceBusy,
     onContinueCanvas,
     openingCanvas,
-    imageRetry,
-    onStopImageRetry,
 }: {
     item: CreationMessage;
     shotNumber: number;
@@ -62,8 +59,6 @@ export function CreationMessageView({
     imageReferenceBusy?: boolean;
     onContinueCanvas: (ids?: string[]) => void;
     openingCanvas: boolean;
-    imageRetry?: CreationImageRetryState;
-    onStopImageRetry?: () => void;
 }) {
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
     if (item.role === "user") return <CreationUserMessage item={item} shotNumber={shotNumber} onEditUserMessage={onEditUserMessage} />;
@@ -133,16 +128,6 @@ export function CreationMessageView({
                 </>
             ) : (
                 <GenerationToolCard status={toolStatus} heading={heading}>
-                    {imageRetry ? (
-                        <div className="creation-sync-notice" role="status">
-                            <span>
-                                第 {imageRetry.attempt} 次自动重试{imageRetry.nextRetryAt ? `，将在 ${new Date(imageRetry.nextRetryAt).toLocaleTimeString()} 继续` : "，正在生成"}
-                            </span>
-                            <button type="button" onClick={onStopImageRetry}>
-                                停止自动重试
-                            </button>
-                        </div>
-                    ) : null}
                     <MediaResult
                         item={item}
                         onRetryFailure={onRetryFailure}

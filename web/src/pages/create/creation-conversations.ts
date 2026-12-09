@@ -151,11 +151,9 @@ export function reconcileCreationTaskMessages(runtime: CreationRuntime, conversa
         let completedAt = conversation.updatedAt;
         const messages = conversation.messages.map((message) => {
             const taskIds = new Set(message.taskIds || []);
-            const related = tasks
+            const matches = tasks
                 .filter((task) => taskIds.has(task.id) || (task.clientContext?.conversationId === conversation.id && task.clientContext.messageId === message.id))
                 .sort((left, right) => (left.clientContext?.batchIndex || 0) - (right.clientContext?.batchIndex || 0));
-            const superseded = new Set(related.flatMap((task) => (task.retryOf ? [task.retryOf] : [])));
-            const matches = related.filter((task) => !superseded.has(task.id));
             const active = matches.filter((task) => task.status === "queued" || task.status === "running");
             if (message.role === "assistant" && message.mode === "text") {
                 const recovery = runtime.recoverCreationTextTask(message, matches);
@@ -187,7 +185,7 @@ export function reconcileCreationTaskMessages(runtime: CreationRuntime, conversa
             const resultUrls = Array.from(new Set(succeeded.flatMap(creationTaskResultUrls)));
             const resultStorageKeys = Array.from(new Set(succeeded.flatMap(creationTaskResultStorageKeys)));
             const failedCount = matches.filter((task) => task.status !== "succeeded" || Boolean(task.creationError)).length;
-            const nextTaskIds = Array.from(new Set([...(message.taskIds || []), ...matches.map((task) => task.id)])).filter((id) => !superseded.has(id));
+            const nextTaskIds = Array.from(new Set([...(message.taskIds || []), ...matches.map((task) => task.id)]));
             completedAt = matches.reduce((latest, task) => (conversationTimestamp(task.updatedAt) > conversationTimestamp(latest) ? task.updatedAt : latest), completedAt);
             conversationChanged = true;
             changed = true;

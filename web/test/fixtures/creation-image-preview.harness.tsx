@@ -159,31 +159,3 @@ test("an image referenced in a sent message is keyboard accessible and opens the
         await previewTwice(host, button, "reference");
     });
 });
-
-test("the image conversation exposes an accessible stop control while retrying", async () => {
-    const message: CreationMessage = { id: "retrying", role: "assistant", mode: "image", content: "", createdAt: "2026-12-09T00:00:00Z", status: "pending" };
-    let stopped = 0;
-    await fixture(
-        <CreationMessageView
-            item={message}
-            shotNumber={0}
-            openingCanvas={false}
-            onRetryFailure={() => {}}
-            onRefreshResult={() => {}}
-            onRecoverMedia={() => {}}
-            onCreateVariant={() => {}}
-            onEditUserMessage={() => {}}
-            onUseImageReference={() => {}}
-            onContinueCanvas={() => {}}
-            imageRetry={{ attempt: 3, nextRetryAt: Date.now() + 5000 }}
-            onStopImageRetry={() => stopped++}
-        />,
-        async (host) => {
-            expect(host.textContent).toContain("第 3 次自动重试");
-            const stop = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "停止自动重试")!;
-            expect(stop.type).toBe("button");
-            await act(async () => stop.click());
-            expect(stopped).toBe(1);
-        },
-    );
-});
