@@ -90,6 +90,7 @@ import {
 } from "./creation-conversations";
 import { CreationComposer, CreationEmptySuggest, CreationHistoryDrawer, CreationModeCard, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
 import { CreationThreadMessages, type CreationThreadHandle } from "./creation-thread-messages";
+import type { CreationImageRetryState } from "./creation-image-retry";
 import { appendCreationReference, creationAttachmentFromResult, type CreationReferenceDrop } from "./creation-reference-drop";
 import { declaredInspirationSources } from "@/lib/inspirations/catalog";
 import { fillablePrompt } from "@/lib/inspirations/resolve";
@@ -262,6 +263,23 @@ export default function CreatePage() {
     const taskSyncWarningRef = useRef(false);
     const activeGenerationTaskIdsRef = useRef(new Set<string>());
     const retryPreparingRef = useRef(new Set<string>());
+    const imageRetryControllers = useRef(new Map<string, AbortController>());
+    const [imageRetries, setImageRetries] = useState<ReadonlyMap<string, CreationImageRetryState>>(() => new Map());
+    useEffect(() => {
+        const controllers = imageRetryControllers.current;
+        return () => {
+            controllers.forEach((controller) => controller.abort());
+            controllers.clear();
+        };
+    }, [activeConversationScope]);
+    const stopImageRetry = (item: CreationMessage) => {
+        imageRetryControllers.current.get(item.id)?.abort();
+        setImageRetries((current) => {
+            const next = new Map(current);
+            next.delete(item.id);
+            return next;
+        });
+    };
     const submitGateRef = useRef(createCreationSubmitGate());
     const pendingRetryRef = useRef<{ context: CreationRetryContext; lockKey: string } | null>(null);
     const [retrySequence, setRetrySequence] = useState(0);
@@ -1147,6 +1165,11 @@ export default function CreatePage() {
         const boundTaskIdsByBatchIndex = new Map<number, string>();
         const boundTasks = new Map<string, GenerationTask>();
         const bindTask = (task: GenerationTask) => {
+            if (task.retryOf) {
+                boundTaskIds.delete(task.retryOf);
+                boundTasks.delete(task.retryOf);
+                activeGenerationTaskIdsRef.current.delete(task.retryOf);
+            }
             if (typeof task.clientContext?.batchIndex === "number") boundTaskIdsByBatchIndex.set(task.clientContext.batchIndex, task.id);
             boundTaskIds.add(task.id);
             activeGenerationTaskIdsRef.current.add(task.id);
@@ -1160,7 +1183,7 @@ export default function CreatePage() {
                 syncInterrupted: undefined,
                 generationOperation: task.operation,
                 generationErrorCode: task.errorCode,
-                taskIds: Array.from(new Set([...(item.taskIds || []), task.id])),
+                taskIds: boundTaskIdsByBatchIndex.size ? [...boundTaskIdsByBatchIndex.entries()].sort(([left], [right]) => left - right).map(([, id]) => id) : Array.from(new Set([...(item.taskIds || []).filter((id) => id !== task.retryOf), task.id])),
                 clientOperationId: task.clientOperationId,
                 retryOf: task.retryOf,
                 attemptGroupId: task.attemptGroupId,
@@ -1184,6 +1207,9 @@ export default function CreatePage() {
         setDraftReferences([]);
         setBusy(true);
         const controller = new AbortController();
+        const stopRetryController = new AbortController();
+        const submitScope = getActiveUserScope();
+        if (mode === "image") imageRetryControllers.current.set(assistantMessage.id, stopRetryController);
         const requestLifecycle = runtime.beginGenerationConsumer(controller.signal);
         abortRef.current = controller;
         const normalizedImage =
@@ -1228,7 +1254,7 @@ export default function CreatePage() {
             } else if (mode === "image") {
                 const taskCount = Math.max(1, Math.min(imageBatchLimit, Math.floor(Number(count) || 1)));
                 const settled = await runtime.runGenerationOperationOnce(retryContext?.clientOperationId, () =>
-                    runtime.runBackendGenerationTaskBatch({
+                    runtime.runCreationImageBatch({
                         mode: "image",
                         prompt: expandedPrompt,
                         config: { ...requestConfig, count: "1" },
@@ -1237,6 +1263,11 @@ export default function CreatePage() {
                         metadata: { source: "create-page", conversationId: activeConversation.id, messageId: assistantMessage.id, ...referenceMetadata },
                         onTaskUpdate: bindTask,
                         count: taskCount,
+                        stopRetrySignal: stopRetryController.signal,
+                        onRetryState: (state) => {
+                            if (stopRetryController.signal.aborted || submitScope !== getActiveUserScope()) return;
+                            setImageRetries((current) => new Map(current).set(assistantMessage.id, state));
+                        },
                         ...retryContext,
                     }),
                 );
@@ -1376,6 +1407,14 @@ export default function CreatePage() {
                 content: t("create.status.failed"),
             }));
         } finally {
+            imageRetryControllers.current.delete(assistantMessage.id);
+            if (submitScope === getActiveUserScope())
+                setImageRetries((current) => {
+                    if (!current.has(assistantMessage.id)) return current;
+                    const next = new Map(current);
+                    next.delete(assistantMessage.id);
+                    return next;
+                });
             for (const taskId of boundTaskIds) activeGenerationTaskIdsRef.current.delete(taskId);
             if (handedOverToRecovery) setRecoveryEpoch((value) => value + 1);
             requestLifecycle.release();
@@ -1504,6 +1543,7 @@ export default function CreatePage() {
                     const fallback = sortedRemaining.find((item) => item.messages.length > 0) || sortedRemaining[0] || newConversation();
                     const next = remaining.length ? remaining : [fallback];
                     await session.remove(conversation.id, next);
+                    for (const item of conversation.messages) imageRetryControllers.current.get(item.id)?.abort();
                     if (session !== historySessionRef.current || scope !== getActiveUserScope()) return;
                     void session.sync();
                     conversationsRef.current = next;
@@ -1904,6 +1944,8 @@ export default function CreatePage() {
                                     messages={activeConversation.messages}
                                     shots={videoShots}
                                     refreshingIds={resultRefreshIds}
+                                    imageRetries={imageRetries}
+                                    onStopImageRetry={stopImageRetry}
                                     openingCanvas={openingCanvas}
                                     scrollRef={threadScrollRef}
                                     followLatestRef={followLatestMessageRef}

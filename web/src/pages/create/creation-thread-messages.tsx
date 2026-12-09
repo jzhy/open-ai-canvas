@@ -5,6 +5,7 @@ import { CreationMessageView } from "./creation-workspace-messages";
 import { creationVideoShotOrdinal } from "./creation-conversations";
 import type { CreationMessage, CreationShotRailEntry } from "./creation-types";
 import type { CreationImageDrag } from "./creation-reference-drop";
+import type { CreationImageRetryState } from "./creation-image-retry";
 import "@/styles/creation-thread.css";
 
 const MESSAGE_PAGE_SIZE = 40;
@@ -18,6 +19,7 @@ type MessageActions = {
     onContinue: (ids?: string[]) => void;
     onEdit: (text: string) => void;
     onUseImageReference: (image: CreationImageDrag) => void;
+    onStopImageRetry?: (item: CreationMessage) => void;
 };
 
 const MessageRow = memo(function MessageRow({
@@ -27,6 +29,7 @@ const MessageRow = memo(function MessageRow({
     refreshing,
     openingCanvas,
     imageReferenceBusy,
+    imageRetry,
     actions,
 }: {
     item: CreationMessage;
@@ -35,6 +38,7 @@ const MessageRow = memo(function MessageRow({
     refreshing: boolean;
     openingCanvas: boolean;
     imageReferenceBusy: boolean;
+    imageRetry?: CreationImageRetryState;
     actions: MessageActions;
 }) {
     return (
@@ -52,6 +56,8 @@ const MessageRow = memo(function MessageRow({
                 onEditUserMessage={actions.onEdit}
                 onUseImageReference={actions.onUseImageReference}
                 imageReferenceBusy={imageReferenceBusy}
+                imageRetry={imageRetry}
+                onStopImageRetry={() => actions.onStopImageRetry?.(item)}
             />
         </div>
     );
@@ -64,6 +70,7 @@ export function CreationThreadMessages({
     refreshingIds,
     openingCanvas,
     imageReferenceBusy = false,
+    imageRetries,
     scrollRef,
     followLatestRef,
     reducedMotion,
@@ -75,6 +82,7 @@ export function CreationThreadMessages({
     refreshingIds: ReadonlySet<string>;
     openingCanvas: boolean;
     imageReferenceBusy?: boolean;
+    imageRetries?: ReadonlyMap<string, CreationImageRetryState>;
     scrollRef: RefObject<HTMLElement | null>;
     followLatestRef: RefObject<boolean>;
     reducedMotion: boolean;
@@ -100,6 +108,7 @@ export function CreationThreadMessages({
             onContinue: (...args) => actionsRef.current.onContinue(...args),
             onEdit: (...args) => actionsRef.current.onEdit(...args),
             onUseImageReference: (...args) => actionsRef.current.onUseImageReference(...args),
+            onStopImageRetry: (...args) => actionsRef.current.onStopImageRetry?.(...args),
         }),
         [],
     );
@@ -174,6 +183,7 @@ export function CreationThreadMessages({
                     refreshing={refreshingIds.has(item.id)}
                     openingCanvas={openingCanvas}
                     imageReferenceBusy={imageReferenceBusy}
+                    imageRetry={imageRetries?.get(item.id)}
                     actions={stableActions}
                 />
             ))}
